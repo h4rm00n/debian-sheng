@@ -1,15 +1,23 @@
 #!/bin/sh
 set -e
 
-# 模块随本包提供（src 由 workflow 在打包前编译填入 /usr/lib/modules-load 之外的位置），
-# 这里只做 depmod 与注销节流，避免 legacy 系统漏掉。
+# v4l2loopback 模块由 linux-xiaomi-sheng 内核包安装到
+# /lib/modules/$KVER/extra/，内核包自己的 postinst 会 depmod；这里再补一次，
+# 保证模块表是最新的（内核包先装、本包后装的顺序下不缺失）。
 if command -v depmod >/dev/null 2>&1; then
-    depmod -a "$(uname -r)" 2>/dev/null || depmod -a 2>/dev/null || true
+    depmod -a "$(uname -r)" 2>/dev/null || true
 fi
+
+systemctl daemon-reload >/dev/null 2>&1 || true
 
 # 开机不自动启动桥：默认让相机空闲（指示灯灭、libcamera 应用可用）。
 # 用户需要视频通话时执行 sheng-camera-bridge on。
-systemctl daemon-reload >/dev/null 2>&1 || true
 systemctl disable sheng-camera-bridge.service >/dev/null 2>&1 || true
+
+# 内核模块缺失时给出明确提示（用官方预编译内核时会出现）
+if ! modinfo v4l2loopback >/dev/null 2>&1; then
+    echo "提示: 未找到 v4l2loopback 模块。该模块随 linux-xiaomi-sheng 内核包提供，" >&2
+    echo "      需要以 custom_build 方式构建内核。当前内核下摄像头桥无法启动。" >&2
+fi
 
 exit 0
