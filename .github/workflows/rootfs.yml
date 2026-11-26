@@ -152,7 +152,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential flex bison libssl-dev libelf-dev bc \
-            ccache clang llvm lld
+            kmod ccache clang llvm lld
           mkdir -p /home/runner/.ccache
           ccache --set-config=max_size=10G
           ccache --set-config=cache_dir=/home/runner/.ccache
