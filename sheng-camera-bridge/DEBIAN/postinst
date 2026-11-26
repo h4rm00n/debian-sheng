@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+# 模块随本包提供（src 由 workflow 在打包前编译填入 /usr/lib/modules-load 之外的位置），
+# 这里只做 depmod 与注销节流，避免 legacy 系统漏掉。
+if command -v depmod >/dev/null 2>&1; then
+    depmod -a "$(uname -r)" 2>/dev/null || depmod -a 2>/dev/null || true
+fi
+
+# 开机不自动启动桥：默认让相机空闲（指示灯灭、libcamera 应用可用）。
+# 用户需要视频通话时执行 sheng-camera-bridge on。
+systemctl daemon-reload >/dev/null 2>&1 || true
+systemctl disable sheng-camera-bridge.service >/dev/null 2>&1 || true
+
+exit 0

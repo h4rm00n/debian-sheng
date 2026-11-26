@@ -1,0 +1,17 @@
+Package: sheng-camera-bridge
+Version: 1.0
+Architecture: arm64
+Maintainer: harmoon <harmoon@localhost>
+Depends: libcamera-tools, gstreamer1.0-tools, gstreamer1.0-libcamera,
+ gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, v4l-utils,
+ systemd, polkitd
+Section: misc
+Priority: optional
+Description: Bridge libcamera cameras to a V4L2 loopback device
+ Some applications (e.g. Tencent QQ's PPAPI video plugin) can only capture
+ from plain V4L2 nodes and ignore libcamera/PipeWire cameras. This package
+ provides a systemd service that feeds a libcamera camera (front camera by
+ default) into a v4l2loopback virtual device, plus a command line switch.
+ .
+ The v4l2loopback kernel module itself is shipped with linux-xiaomi-sheng,
+ since it must be built against the exact running kernel.
