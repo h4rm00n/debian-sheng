@@ -152,7 +152,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential flex bison libssl-dev libelf-dev bc \
-            ccache clang llvm lld
+            kmod ccache clang llvm lld
           mkdir -p /home/runner/.ccache
           ccache --set-config=max_size=10G
           ccache --set-config=cache_dir=/home/runner/.ccache
@@ -207,6 +207,22 @@ jobs:
             INSTALL_MOD_PATH="${{ github.workspace }}/linux-xiaomi-sheng" \
             modules_install
           rm -rf "${{ github.workspace }}/linux-xiaomi-sheng/lib/modules/"*"/build" || true
+
+          # v4l2loopback 必须针对本内核编译：vermagic 需逐字匹配，而 Debian 的
+          # v4l2loopback-dkms 需要 /lib/modules/$KVER/build —— 我们的内核不是 apt
+          # 管理的（无 linux-headers 包），DKMS 走不通。故在此预编译。
+          git clone --depth 1 --branch v0.15.4 \
+            https://github.com/umlaeute/v4l2loopback "${{ github.workspace }}/v4l2loopback"
+          make -j$(nproc) -C "$PWD" \
+            M="${{ github.workspace }}/v4l2loopback" LLVM=1 modules
+          install -Dm644 "${{ github.workspace }}/v4l2loopback/v4l2loopback.ko" \
+            "${{ github.workspace }}/linux-xiaomi-sheng/lib/modules/$KVER/extra/v4l2loopback.ko"
+          echo "  v4l2loopback vermagic: $(modinfo -F vermagic "${{ github.workspace }}/linux-xiaomi-sheng/lib/modules/$KVER/extra/v4l2loopback.ko")"
+          echo "  kernel vermagic      : $KVER SMP preempt mod_unload aarch64"
+          case "$(modinfo -F vermagic "${{ github.workspace }}/linux-xiaomi-sheng/lib/modules/$KVER/extra/v4l2loopback.ko")" in
+            "$KVER "*) echo "✓ v4l2loopback vermagic matches kernel" ;;
+            *) echo "✗ v4l2loopback vermagic mismatch, refusing to continue" >&2; exit 1 ;;
+          esac
 
           mkdir -p "${{ github.workspace }}/linux-xiaomi-sheng/boot"
           install -Dm644 arch/arm64/boot/Image.gz \
@@ -789,6 +805,16 @@ jobs:
         run: |
           dpkg-deb --build --root-owner-group alsa-xiaomi-sheng
           echo "✓ alsa-xiaomi-sheng.deb packaged"
+
+      - name: "Package sheng-camera-bridge"
+        run: |
+          chmod 755 sheng-camera-bridge/usr/bin/sheng-camera-bridge \
+                    sheng-camera-bridge/usr/libexec/sheng-camera-bridge/sheng-camera-bridge-feed \
+                    sheng-camera-bridge/DEBIAN/postinst \
+                    sheng-camera-bridge/DEBIAN/prerm \
+                    sheng-camera-bridge/DEBIAN/postrm
+          dpkg-deb --build --root-owner-group sheng-camera-bridge
+          echo "✓ sheng-camera-bridge.deb packaged"
 
       - name: "Upload alsa-xiaomi-sheng"
         uses: actions/upload-artifact@v7
