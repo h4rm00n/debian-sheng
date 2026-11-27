@@ -217,6 +217,12 @@ jobs:
             M="${{ github.workspace }}/v4l2loopback" LLVM=1 modules
           install -Dm644 "${{ github.workspace }}/v4l2loopback/v4l2loopback.ko" \
             "${{ github.workspace }}/linux-xiaomi-sheng/lib/modules/$KVER/extra/v4l2loopback.ko"
+          # modules_install 自带的 depmod 早于本次安装执行，必须重跑一次，
+          # 否则 modules.dep 不含 extra/v4l2loopback.ko，modprobe 会失败。
+          depmod -b "${{ github.workspace }}/linux-xiaomi-sheng" "$KVER"
+          grep -q "extra/v4l2loopback.ko" \
+            "${{ github.workspace }}/linux-xiaomi-sheng/lib/modules/$KVER/modules.dep" \
+            || { echo "✗ modules.dep 未收录 v4l2loopback" >&2; exit 1; }
           echo "  v4l2loopback vermagic: $(modinfo -F vermagic "${{ github.workspace }}/linux-xiaomi-sheng/lib/modules/$KVER/extra/v4l2loopback.ko")"
           echo "  kernel vermagic      : $KVER SMP preempt mod_unload aarch64"
           case "$(modinfo -F vermagic "${{ github.workspace }}/linux-xiaomi-sheng/lib/modules/$KVER/extra/v4l2loopback.ko")" in

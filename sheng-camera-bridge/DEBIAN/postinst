@@ -2,20 +2,23 @@
 set -e
 
 # v4l2loopback 模块由 linux-xiaomi-sheng 内核包安装到
-# /lib/modules/$KVER/extra/，内核包自己的 postinst 会 depmod；这里再补一次，
-# 保证模块表是最新的（内核包先装、本包后装的顺序下不缺失）。
-if command -v depmod >/dev/null 2>&1; then
+# /lib/modules/$KVER/extra/。内核包自身的 depmod 早于模块放入执行，所以这里
+# 补一次，保证 modules.dep 收录了该模块（否则 modprobe v4l2loopback 失败）。
+if [ -d /run/systemd/system ] && command -v depmod >/dev/null 2>&1; then
     depmod -a "$(uname -r)" 2>/dev/null || true
 fi
 
-systemctl daemon-reload >/dev/null 2>&1 || true
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+    # 开机不自动启动桥：默认让相机空闲（指示灯灭、libcamera 应用可用）。
+    # 用户需要视频通话时执行 sheng-camera-bridge on。
+    systemctl disable sheng-camera-bridge.service >/dev/null 2>&1 || true
+fi
 
-# 开机不自动启动桥：默认让相机空闲（指示灯灭、libcamera 应用可用）。
-# 用户需要视频通话时执行 sheng-camera-bridge on。
-systemctl disable sheng-camera-bridge.service >/dev/null 2>&1 || true
-
-# 内核模块缺失时给出明确提示（用官方预编译内核时会出现）
-if ! modinfo v4l2loopback >/dev/null 2>&1; then
+# 模块缺失提示。注意不能在构建 chroot 里用 `modinfo v4l2loopback` 判断：
+# 那里 uname -r 是 **构建机** 的版本，必然找不到 -> 假警报。改为直接看
+# 目标内核目录里有没有随内核包下发的 .ko。
+if ! ls /lib/modules/*/extra/v4l2loopback.ko >/dev/null 2>&1; then
     echo "提示: 未找到 v4l2loopback 模块。该模块随 linux-xiaomi-sheng 内核包提供，" >&2
     echo "      需要以 custom_build 方式构建内核。当前内核下摄像头桥无法启动。" >&2
 fi

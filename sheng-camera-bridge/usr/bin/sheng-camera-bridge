@@ -106,10 +106,26 @@ EOF
 	return 1
 }
 
+# 需要在 /dev/video19 上做桥接，所以必须先把模块载入。
+load_module() {
+	[ -e "$DEV" ] && return 0
+	if ! out=$(modprobe v4l2loopback 2>&1); then
+		printf 'v4l2loopback 加载失败：%s\n' "$out" >&2
+		return 1
+	fi
+	local i
+	for i in $(seq 10); do
+		[ -e "$DEV" ] && return 0
+		sleep 1
+	done
+	printf '模块已加载但 %s 未出现，检查 /etc/modprobe.d/v4l2loopback.conf\n' "$DEV" >&2
+	return 1
+}
+
 case "${1:-status}" in
 	on)
 		check_module || exit 1
-		modprobe v4l2loopback 2>/dev/null || true
+		load_module || exit 1
 		run start || exit 1
 		if wait_capture; then
 			do_status
